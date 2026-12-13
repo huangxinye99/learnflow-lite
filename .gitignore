@@ -7,3 +7,8 @@ __pycache__/
 .coverage
 .venv/
 *.egg-info/
+# mutmut mutation-testing artifacts (mutmut 3.x writes them into mutants/)
+mutants/
+.mutmut-cache
+# 多会话开发：agent 工作树与工具状态，不进版本库
+.agents/
