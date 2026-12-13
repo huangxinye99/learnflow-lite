@@ -5,7 +5,7 @@
 
 > 体量约束：本文件上限 **24KB**，`docs/` 下每篇上限 **32KB**。改动后必须自检，见 §6。
 
-## 0. 三条硬性规范
+## 0. 协作规范（0.1–0.3 为硬性，0.4 为提交信息约定）
 
 ### 0.1 文档尺寸预算（AGENTS.md 24KB / docs 32KB）
 
@@ -61,7 +61,47 @@ git worktree add .agents\worktrees\<task> -b <task>   # <task> 用 kebab-case，
 - 标准流程：`git status` + `git diff` 自检 → 报告「将提交的文件清单 + 一行摘要 + 已跑过的测试」→ 得到「可以 / 提交」这类明确答复 → 才执行 `git commit`。
 - 不要用 `--no-verify` 绕过钩子；不要 `--amend` 已推送的提交。
 - 无需批准（只读）：`git status`、`git diff`、`git log`、`git show`、`git blame`、`git worktree list`。
-- 提交信息：`类型: 简述`（`feat|fix|test|docs|refactor|chore`），正文写「为什么」，正文用中文。
+- 提交信息按 §0.4 写：`type(scope): 摘要` + 说清「为什么」的正文。
+
+### 0.4 提交信息规范（Conventional Commits）
+
+格式：`<type>(<scope>): <摘要>`，空一行后可选正文，末尾可选 footer。
+
+| 部分 | 要求 |
+|---|---|
+| `type` | 必填，见下表；拿不准用 `chore` |
+| `scope` | 可选，用模块名：`engine`、`modes`、`cli`、`tests`、`docs`、`repo`、`deps` |
+| 摘要 | 中文祈使句，≤50 字，句末不加句号；写「做了什么」，不写「改了一些东西」 |
+| 正文 | 空一行后写「为什么、放弃了什么、影响面」；一个提交只讲一件事 |
+| footer | 破坏接口写 `BREAKING CHANGE: 说明`；关联任务写 `Refs: ...` |
+
+| type | 用在 |
+|---|---|
+| `feat` | 新增行为、命令或配置能力 |
+| `fix` | 修 bug，正文附复现方式或对应用例 |
+| `refactor` | 不改变外部行为的结构调整 |
+| `perf` | 性能、并发、减少模型调用 |
+| `test` | 只改测试 |
+| `docs` | 只改文档（README / DESIGN / NOTES / AGENTS / docs） |
+| `chore` | 构建、依赖、忽略规则、仓库杂务 |
+| `revert` | 回滚某次提交，正文写被回滚的 hash |
+
+反例：`update`、`修改`、`fix bug`、`wip`、`temp`、`提交`——检索不到意图，等于没写。
+
+```text
+feat(engine): 同会话重复 client_msg_id 直接返回首次 Reply
+
+幂等键存在库里而不是进程内存，所以 Engine 重建后仍能命中；
+并发到达的两句由会话级锁串行，只有第一句调模型。
+```
+
+```text
+fix(modes): 计数条件写成 true 时被当成合法整数
+
+isinstance(True, int) 为真，配置校验放行了布尔值；改为显式排除 bool。
+
+Refs: tests/test_modes.py::test_reject_bool_count
+```
 
 ## 1. 项目是什么
 
@@ -173,4 +213,4 @@ Get-ChildItem docs -Recurse -Filter *.md -ErrorAction SilentlyContinue |
 - [ ] 测试不依赖真实模型、网络或真实时钟
 - [ ] `AGENTS.md` 与 `docs/**` 都在尺寸预算内
 - [ ] 没有把 `.venv/`、`*.db`、`.coverage`、`__pycache__/` 带进提交
-- [ ] 提交内容已获用户明确批准（§0.3），提交信息写清「为什么」
+- [ ] 提交内容已获用户明确批准（§0.3），提交信息符合 §0.4（type/scope/摘要/正文为什么）
