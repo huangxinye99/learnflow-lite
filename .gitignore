@@ -16,3 +16,4 @@ mutants/
 plans/
 # 临时文件（草稿脚本、截图、冒烟用 db），提交前清空
 tmp/
+.vscode/
