@@ -14,10 +14,11 @@
 | `AGENTS.md` | 24,576 字节（24KB） | ①先压缩；②仍超则按主题拆到 `docs/`，本文件只留 3–5 行索引（§6） |
 | `docs/**/*.md` 单篇 | 32,768 字节（32KB） | ①先压缩；②仍超则继续拆成 `docs/<主题>/<子主题>.md` |
 
-- **压缩**指删重复表述、把长段落清单改成表格、把示例和代码块换成指向源码/测试的链接；不是删掉规范本身。
+- **压缩顺序**（收益从大到小）：宽表格转「现象：结论」列表 → 删与别处重复的段落 → 删过时结论 → 代码块只留判据片段。细则见 `docs/workflow.md` §5。
+- **一条规则只写一处**：本文件放结论，`docs/` 放细节；同一规则出现两处即 bug，先删一处再改。
 - 新增内容约 ≥3KB 时，默认直接写进 `docs/`，只在 §6 索引加一行，不要塞进本文件。
 - 不要往这些文件里放：工具输出、日志、生成物、变更流水账、超过 20 行的代码块。
-- 任何改动如果让文件超限，必须在**同一次改动**里解决，不能留给下次。
+- 任何改动让文件超限，必须在**同一次改动**里解决，不能留给下次。
 
 ### 0.2 功能开发一律在新工作树上进行
 
@@ -41,6 +42,7 @@ git worktree add .agents\worktrees\<task> -b <task>   # <task> 用 kebab-case，
 - 一个工作树只做一件事；分支名与任务名一致，前缀用 `feat/`、`fix/`、`test/`、`docs/`、`refactor/`。
 - 不要切换、覆盖或 stash 别人的工作树与未提交改动；对别人的改动执行 `git checkout`、`git reset --hard`、`git clean` 视为破坏。
 - 收尾报告：工作树路径、分支名、`git diff --stat`、测试结果；「是否合并回 `main`」由用户决定。
+- 验收证据：改运行时报「命令 + 实际输出 + 结论」；做不到要写明「未验证 + 卡在哪 + 需要什么」。细则见 `docs/workflow.md` §2。
 - **导入路径陷阱**：主检出的 `.venv` 是 editable 安装（`pip install -e`），指向主检出。在工作树里跑测试前先确认导入的是当前工作树的代码：
 
 ```powershell
@@ -60,48 +62,23 @@ git worktree add .agents\worktrees\<task> -b <task>   # <task> 用 kebab-case，
 - 批准只对**当次**提交内容有效；内容变了（多改一个文件、改提交信息）需要重新确认，上一次批准不延伸到下一次。
 - 标准流程：`git status` + `git diff` 自检 → 报告「将提交的文件清单 + 一行摘要 + 已跑过的测试」→ 得到「可以 / 提交」这类明确答复 → 才执行 `git commit`。
 - 不要用 `--no-verify` 绕过钩子；不要 `--amend` 已推送的提交。
+- **暂存区 = 人工验收区**：默认不 `git add`，改动留在工作区；只有提交获批后才暂存，一次性暂存本次全部改动，不夹带无关改动。细则见 `docs/commit.md` §0。
+- **方案批准不授权 git 操作**：方案里不得把 `commit` / `merge` / `push` 写成可执行步骤。
 - 无需批准（只读）：`git status`、`git diff`、`git log`、`git show`、`git blame`、`git worktree list`。
-- 提交信息按 §0.4 写：`type(scope): 摘要` + 说清「为什么」的正文。
+- 合前门禁（rebase `main` + 全量 `pytest` + CLI 冒烟）与合并后清理见 `docs/commit.md` §6–§7。
+- 提交信息按 §0.4 写，细节见 `docs/commit.md`。
 
 ### 0.4 提交信息规范（Conventional Commits）
 
-格式：`<type>(<scope>): <摘要>`，空一行后可选正文，末尾可选 footer。
+格式：`<type>(<scope>): <摘要>`，空行后用 `- ` 列表写正文，末尾可带 footer。
 
-| 部分 | 要求 |
-|---|---|
-| `type` | 必填，见下表；拿不准用 `chore` |
-| `scope` | 可选，用模块名：`engine`、`modes`、`cli`、`tests`、`docs`、`repo`、`deps` |
-| 摘要 | 中文祈使句，≤50 字，句末不加句号；写「做了什么」，不写「改了一些东西」 |
-| 正文 | 空一行后写「为什么、放弃了什么、影响面」；一个提交只讲一件事 |
-| footer | 破坏接口写 `BREAKING CHANGE: 说明`；关联任务写 `Refs: ...` |
+- `type`：`feat`/`fix`/`refactor`/`style`/`perf`/`docs`/`chore`/`build`/`test`/`revert`，拿不准用 `chore`
+- `scope`：可选，只写一个：`engine`、`modes`、`cli`、`tests`、`docs`、`repo`、`deps`
+- 摘要：中文、动词开头、≤72 字符、末尾不加句号、不用「已/了」
+- 正文：每条写「做了什么 + 为什么」；跨 ≥2 模块、≥3 文件、≥40 行、含行为变化时**必须写**
+- 反例：`update`、`修改`、`fix bug`、`wip`——检索不到意图
 
-| type | 用在 |
-|---|---|
-| `feat` | 新增行为、命令或配置能力 |
-| `fix` | 修 bug，正文附复现方式或对应用例 |
-| `refactor` | 不改变外部行为的结构调整 |
-| `perf` | 性能、并发、减少模型调用 |
-| `test` | 只改测试 |
-| `docs` | 只改文档（README / DESIGN / NOTES / AGENTS / docs） |
-| `chore` | 构建、依赖、忽略规则、仓库杂务 |
-| `revert` | 回滚某次提交，正文写被回滚的 hash |
-
-反例：`update`、`修改`、`fix bug`、`wip`、`temp`、`提交`——检索不到意图，等于没写。
-
-```text
-feat(engine): 同会话重复 client_msg_id 直接返回首次 Reply
-
-幂等键存在库里而不是进程内存，所以 Engine 重建后仍能命中；
-并发到达的两句由会话级锁串行，只有第一句调模型。
-```
-
-```text
-fix(modes): 计数条件写成 true 时被当成合法整数
-
-isinstance(True, int) 为真，配置校验放行了布尔值；改为显式排除 bool。
-
-Refs: tests/test_modes.py::test_reject_bool_count
-```
+完整细则（何时可省正文、自包含、落笔前 grep 对象名、合前门禁、合并后清理）见 `docs/commit.md`。
 
 ### 0.5 先方案、后开工（并行协作）
 
@@ -143,7 +120,7 @@ Refs: tests/test_modes.py::test_reject_bool_count
 | `DESIGN.md` | 交付物 | 题目一，≤3 页 |
 | `NOTES.md` | 交付物 | ≤1 页：关键决定、与设计的差异、局限、AI 使用 |
 | `README.md` | 题面 | 评分口径，不要改 |
-| `docs/` | 按需创建 | 本文件溢出内容的落点（§0.1） |
+| `docs/` | 按需维护 | 本文件溢出内容的落点（§0.1）；现有文档见 §6 索引 |
 
 ## 3. 硬约束
 
@@ -195,6 +172,7 @@ py -3.11 -m venv .venv
 - **测试优先**：每个行为先写会失败的用例再写实现；修 bug 必须先有用例复现。测试要能发现真实 bug，不为覆盖率凑数。
 - **小步迭代**：一次改一处 → 跑相关测试 → 再继续。跨多处改动用一次 `apply_patch` 落完，别留半成品。
 - **不猜**：给结论前跑命令。说「测试通过」必须附实际输出；没跑就明说没跑。
+- **注释只写为什么**：中文；公开 API 写 PEP 257 docstring；推进、幂等、回滚三处标 `README「引擎」第 N 条` 出处；TODO 进 NOTES/plans，不散落代码。细则见 `docs/conventions.md`。
 - **不越界**：不顺手重排无关代码、不升级依赖、不引入第三方库、不改 `.gitignore`（除非任务就是它）。
 - **并发友好**：开工前看 `git worktree list` 与 `git log --oneline -5`，确认没人在同一分支同一目录改同一处；提交前先对比 `main` 是否有新提交，必要时在自己的分支上 rebase（rebase 也需批准，见 §0.3）。
 - **语言**：文档、提交信息、面向用户的回答用中文；标识符与命令用英文。
@@ -216,7 +194,9 @@ Get-ChildItem docs -Recurse -Filter *.md -ErrorAction SilentlyContinue |
 
 | 文档 | 内容 |
 |---|---|
-| 暂无 | 本文件尚未超限，未拆分 |
+| `docs/commit.md` | 提交与合并细则：暂存、type/scope/摘要/正文、合前门禁、合并后清理 |
+| `docs/workflow.md` | 开工顺序、验收证据、临时文件、清理核对、文档治理 |
+| `docs/conventions.md` | 注释与 docstring：写什么、规则出处、结构、不写什么 |
 
 ## 7. 提交前检查清单
 
@@ -227,4 +207,5 @@ Get-ChildItem docs -Recurse -Filter *.md -ErrorAction SilentlyContinue |
 - [ ] 测试不依赖真实模型、网络或真实时钟
 - [ ] `AGENTS.md` 与 `docs/**` 都在尺寸预算内
 - [ ] 没有把 `.venv/`、`*.db`、`.coverage`、`__pycache__/` 带进提交
-- [ ] 提交内容已获用户明确批准（§0.3），提交信息符合 §0.4（type/scope/摘要/正文为什么）
+- [ ] 工作区只含本次改动，获批后一次性暂存、无夹带（`docs/commit.md` §0）
+- [ ] 提交内容已获用户明确批准（§0.3），提交信息符合 §0.4（type/scope/摘要/正文）
