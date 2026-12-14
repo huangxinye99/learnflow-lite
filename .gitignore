@@ -12,3 +12,5 @@ mutants/
 .mutmut-cache
 # 多会话开发：agent 工作树与工具状态，不进版本库
 .agents/
+# 本地开发方案
+plans/
