@@ -88,7 +88,7 @@ git worktree add .agents\worktrees\<task> -b <task>   # <task> 用 kebab-case，
 
 - `plans/` 已在 `.gitignore` 中，属本地工作文档，不进版本库；方案变更直接改该文件。
 - **按文件切，不按功能切**：一个文件同时只有一个会话能改；热点文件（如 `engine.py`）由单一会话独占。
-- **共享契约先定**：`tests/conftest.py`、`docs/decisions.md`（歧义裁决）由"地基"会话一次写定，其他会话只许追加。
+- **共享契约先定**：`tests/conftest.py`、`docs/decisions.md`（口径约定）由"地基"会话一次写定，其他会话只许追加。
 - **完成即合并**：一个模块合一次；合并前先 rebase `main` 并跑全量 `pytest`，禁止攒到最后一起合。
 - **验收独立**：由不参与开发的会话负责（读 diff + 跑全量 + 跑一遍 CLI），开发会话不自验。
 - **并发度 ≤ 5**：独立文件有限，再多是在等锁而不是在开发。
@@ -197,6 +197,7 @@ Get-ChildItem docs -Recurse -Filter *.md -ErrorAction SilentlyContinue |
 | `docs/commit.md` | 提交与合并细则：暂存、type/scope/摘要/正文、合前门禁、合并后清理 |
 | `docs/workflow.md` | 开工顺序、验收证据、临时文件、清理核对、文档治理 |
 | `docs/conventions.md` | 注释与 docstring：写什么、规则出处、结构、不写什么 |
+| `docs/decisions.md` | WP0 冻结的接口、共享夹具与口径约定 |
 
 ## 7. 提交前检查清单
 
