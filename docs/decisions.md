@@ -159,5 +159,7 @@ handle_message(sid, text, cmid)
 | 2026-12-14 | 初版：冻结接口、夹具与口径 | WP0 |
 | 2026-12-14 | 增补：fence 进提交、租约用库时间、无连接 facade | WP0 |
 | 2026-12-14 | 改名：`storage.Storage` → `session_store.SessionStore` | WP0 |
+| 2026-12-14 | WP1 补三条口径：步骤缺 `tools`/`next` 键从严报错；`correct_count`/`wrong_count` 逐步骤清零、跨步累计的是 `asked`；计数阈值不与课程题目数比对（题目出完会重复出） | WP1 |
 | 2026-12-14 | WP3：三工具实现完成，补出题轮转与空题库口径 | WP3 |
 | 2026-12-15 | 工具回执：选项带 A–D 前缀、`ignored` 加 `reason`（含课程答案非法）；system prompt 须钉选项顺序（WP0 定，WP3 落） | WP3 |
+| 2026-12-15 | 重复键不检测：JSON 里重名的步骤、重复的 `when` 条件键、重复的 `to` 都按「后者覆盖前者」折叠，`load_mode` 只看折叠后的结果。只对文件入口可用 `object_pairs_hook` 发现，会与 dict 入口不一致，故不做；手写配置时重复键等于静默改配置 | WP1 |
