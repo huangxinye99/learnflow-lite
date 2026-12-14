@@ -49,12 +49,17 @@
 | 出题顺序 | 课程顺序里第一个不在 `asked` 的题 |
 | 题都出过 | 从第一题重新开始，`asked` 允许重复 |
 | 待答题替换 | 新题直接替换之前未答的题 |
-| 出题结果格式 | `{"id","prompt","options"}`，无 `answer` |
+| 出题结果格式 | `{"id","prompt","options"}`，选项带 `A. `–`D. ` 前缀，无 `answer` |
 | `choice` 规整 | 去首尾空白、转大写后须为 A–D |
-| 判分结果格式 | `{"result":"correct"}` 或 `{"result":"wrong"}` |
-| 判分无效 | `{"result":"ignored"}`，状态不变、待答题保留 |
+| 判分结果格式 | `{"result":"correct"}` 或 `{"result":"wrong"}`，不带 `reason` |
+| 判分无效 | `{"result":"ignored","reason":...}`；`reason` 为 `no_pending_question` 或 `invalid_choice`，状态不变、待答题保留 |
 | 拒绝回执 | `{"error":"tool_not_allowed","name","step"}` |
 | 拒绝也要回 | 一条同 `tool_call_id` 的 `role="tool"` 消息 |
+| 出题轮转 | 全部出过后取末题的下一题继续轮转；`asked` 只追加、不清空 |
+| 该课没有题目 | `ask_question` 回 `{"error":"no_questions"}`，状态不变 |
+| 选项呈现 | system prompt 须写明选项已带 `A. `–`D. ` 前缀、按原顺序呈现，不得重排 |
+| 学生作答 | 用字母 A–D；`grade_answer` 只收 A–D |
+| 课程答案非法 | `answer` 不是 A–D 时回 `{"result":"ignored","reason":"invalid_question_data"}`，不计数、待答题保留 |
 
 ### 3.3 步骤推进
 
@@ -154,3 +159,5 @@ handle_message(sid, text, cmid)
 | 2026-12-14 | 初版：冻结接口、夹具与口径 | WP0 |
 | 2026-12-14 | 增补：fence 进提交、租约用库时间、无连接 facade | WP0 |
 | 2026-12-14 | 改名：`storage.Storage` → `session_store.SessionStore` | WP0 |
+| 2026-12-14 | WP3：三工具实现完成，补出题轮转与空题库口径 | WP3 |
+| 2026-12-15 | 工具回执：选项带 A–D 前缀、`ignored` 加 `reason`（含课程答案非法）；system prompt 须钉选项顺序（WP0 定，WP3 落） | WP3 |
