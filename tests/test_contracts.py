@@ -52,7 +52,7 @@ def test_session_store_api_is_frozen() -> None:
                  "get_messages", "get_reply", "session_lock"):
         assert callable(getattr(session_store.SessionStore, name)), name
     assert callable(session_store.SessionLock.refresh)
-    assert isinstance(inspect.getattr_static(session_store.SessionLock, "fence"), property)
+    assert isinstance(inspect.getattr_static(session_store.SessionLock, "version"), property)
     assert issubclass(session_store.LockLost, RuntimeError)
 
     init = _params(session_store.SessionStore.__init__)

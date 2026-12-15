@@ -21,7 +21,7 @@
 
 签名的唯一来源是源码；本文件只记语义。改名或改默认值前先改这里，并通知所有在跑的会话。
 
-- `learnflow/session_store.py`：`SessionStore` 的 `close` / `create_session` / `get_session` / `commit_turn` / `get_messages` / `get_reply` / `session_lock`，`SessionLock.fence`（只读属性）与 `SessionLock.refresh`。
+- `learnflow/session_store.py`：`SessionStore` 的 `close` / `create_session` / `get_session` / `commit_turn` / `get_messages` / `get_reply` / `session_lock`，`SessionLock.version`（只读属性）与 `SessionLock.refresh`。
 - `SessionStore(path, *, lease_seconds)`；`commit_turn(..., *, lock)`；锁被抢走抛内部 `LockLost(RuntimeError)`。
 - `learnflow/tools.py`：`ToolResult(content, state)`、`explain` / `ask_question` / `grade_answer` / `execute`。
 - `learnflow/engine.py`：`Engine` 的 6 个公共方法、`TurnFailed`、`TurnRecord(reply, state, messages)`。
@@ -96,17 +96,17 @@
 | 幂等顺序 | 先拿会话锁，再查历史回复 |
 | 重复 ID | 返回首次 `Reply`，不调模型、不记历史 |
 | 失败回合 | 抛 `TurnFailed`，不提交，ID 不占用 |
-| 提交原子性 | 状态、两条消息、幂等记录与 fence 校验同一事务 |
+| 提交原子性 | 状态、两条消息、幂等记录与 version 校验同一事务 |
 | 唯一写库点 | `SessionStore.commit_turn` |
-| 提交时校验 | `commit_turn(..., lock=handle)`；fence 不符整轮不落库 |
+| 提交时校验 | `commit_turn(..., lock=handle)`；version 不符整轮不落库 |
 | 锁丢失 | `refresh` 或提交校验失败抛 `LockLost`，Engine 转 `TurnFailed` |
 | 锁粒度 | 按会话；不同会话互不等待 |
-| 锁机制 | 租约锁行 + 短事务；fence 单调递增 |
+| 锁机制 | 租约锁行 + 短事务；version 单调递增 |
 | 库与锁同一个类 | 锁行与提交共享事务边界；拆类会让「提交仍持锁」靠自觉 |
 | 租约 | 默认 120 秒，可构造注入；过期判定用数据库时间 |
-| 续租 | 每次调模型前 `refresh()`；成功不改变 fence |
+| 续租 | 每次调模型前 `refresh()`；成功不改变 version |
 | 连接 | 无连接 facade：每次操作短开；句柄只持元数据 |
-| 建议表 | `session_locks(session_id, owner, fence, lease_until)`，`lease_until` 为服务端秒 |
+| 建议表 | `session_locks(session_id, owner, version, lease_until)`，`lease_until` 为服务端秒 |
 | `:memory:` | 不支持，记入 NOTES 局限 |
 
 ### 3.6 CLI
@@ -122,12 +122,12 @@
 ```
 handle_message(sid, text, cmid)
   └─ 会话存在？否 → KeyError(sid)
-  └─ with store.session_lock(sid) as lock:   # 跨进程租约，持 owner + fence
+  └─ with store.session_lock(sid) as lock:   # 跨进程租约，持 owner + version
        ├─ cmid 命中 get_reply → 直接返回旧 Reply
        ├─ 载入 state 与 history（锁内，顺序才有保证）
        ├─ _run_turn(..., lock)                # 纯内存；每次调模型前 lock.refresh()
        │     └─ _run_llm 抛异常 → TurnFailed（不提交）
-       └─ commit_turn(..., lock=lock)         # 事务内校验 fence
+       └─ commit_turn(..., lock=lock)         # 事务内校验 version
      LockLost → TurnFailed（不落库，ID 不占用）
 ```
 
@@ -157,9 +157,10 @@ handle_message(sid, text, cmid)
 | 日期 | 变更 | 人 |
 |---|---|---|
 | 2026-12-14 | 初版：冻结接口、夹具与口径 | WP0 |
-| 2026-12-14 | 增补：fence 进提交、租约用库时间、无连接 facade | WP0 |
+| 2026-12-14 | 增补：version 进提交、租约用库时间、无连接 facade | WP0 |
 | 2026-12-14 | 改名：`storage.Storage` → `session_store.SessionStore` | WP0 |
 | 2026-12-14 | WP1 补三条口径：步骤缺 `tools`/`next` 键从严报错；`correct_count`/`wrong_count` 逐步骤清零、跨步累计的是 `asked`；计数阈值不与课程题目数比对（题目出完会重复出） | WP1 |
 | 2026-12-14 | WP3：三工具实现完成，补出题轮转与空题库口径 | WP3 |
 | 2026-12-15 | 工具回执：选项带 A–D 前缀、`ignored` 加 `reason`（含课程答案非法）；system prompt 须钉选项顺序（WP0 定，WP3 落） | WP3 |
 | 2026-12-15 | 重复键不检测：JSON 里重名的步骤、重复的 `when` 条件键、重复的 `to` 都按「后者覆盖前者」折叠，`load_mode` 只看折叠后的结果。只对文件入口可用 `object_pairs_hook` 发现，会与 dict 入口不一致，故不做；手写配置时重复键等于静默改配置 | WP1 |
+| 2026-12-15 | 改名：`SessionLock.fence` → `SessionLock.version`，`session_locks.fence` 列同步改为 `version`；语义不变（单调递增，提交时核对） | WP2 |
