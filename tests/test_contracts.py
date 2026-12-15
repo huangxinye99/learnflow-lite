@@ -83,6 +83,7 @@ def test_session_store_api_is_frozen() -> None:
 def test_tools_api_is_frozen() -> None:
     fields = [f.name for f in dataclasses.fields(tools_mod.ToolResult)]
     assert fields == ["content", "state"]
+    assert tools_mod.CHOICE_LETTERS == "ABCD"
 
     assert _names(tools_mod.explain) == ["state", "lesson"]
     assert _names(tools_mod.ask_question) == ["state", "lesson"]

@@ -17,12 +17,11 @@ from typing import Any
 from . import tools
 from .clock import Clock
 from .llm import TOOL_SPECS, LLMClient
-from .models import Course, Lesson, LLMResponse, Message, Reply, SessionState
+from .models import Course, Lesson, LLMResponse, Message, Question, Reply, SessionState
 from .modes import Mode
 from .session_store import LockLost, SessionLock, SessionStore
 
 _HISTORY_MESSAGE_LIMIT = 10
-_CHOICES = frozenset("ABCD")
 # 应用层历史角色 student/assistant 到模型 messages 角色 user/assistant 的映射。
 _ROLE_NAMES = {"student": "user", "assistant": "assistant"}
 _SYSTEM_PROMPT = """你是 LearnFlow 的学习辅导老师。
@@ -200,12 +199,14 @@ class Engine:
         started_at = self._clock.now()
         lesson = self._course.lesson(state.lesson_id)
         mode = self._modes[state.mode]
-        messages = self._build_messages(history, text)
+        messages = self._build_messages(state, history, text)
         executed: list[str] = []
         rejected: list[str] = []
         reply_text = ""
 
         for _ in range(self._max_tool_rounds):
+            # 同一回合内工具可能已换步/改计数/改待答题，system 必须每次调用前按当前状态重建。
+            messages[0] = self._system_message(state)
             lock.refresh()
             response = self._run_llm(messages, self._tools_for(state))
             reply_text = response.text
@@ -258,12 +259,10 @@ class Engine:
             ),
         )
 
-    def _build_messages(self, history: list[Message],
+    def _build_messages(self, state: SessionState, history: list[Message],
                         text: str) -> list[dict[str, Any]]:
-        """按 llm.py 的格式组织 messages：system + 最近 5 轮历史 + 当前学生句。"""
-        messages: list[dict[str, Any]] = [
-            {"role": "system", "content": _SYSTEM_PROMPT}
-        ]
+        """按 llm.py 的格式组织 messages：带当前状态的 system + 最近 5 轮历史 + 当前学生句。"""
+        messages: list[dict[str, Any]] = [self._system_message(state)]
         for message in history[-_HISTORY_MESSAGE_LIMIT:]:
             messages.append(
                 {
@@ -273,6 +272,44 @@ class Engine:
             )
         messages.append({"role": "user", "content": text})
         return messages
+
+    def _system_message(self, state: SessionState) -> dict[str, Any]:
+        """拼出本次调用的 system 消息：提示词 + 当前状态块。"""
+        return {
+            "role": "system",
+            "content": f"{_SYSTEM_PROMPT}\n\n{self._state_block(state)}",
+        }
+
+    def _state_block(self, state: SessionState) -> str:
+        """把当前步骤、可用工具、计数与待答题写成给模型看的文本，不含答案。"""
+        step = self._modes[state.mode].steps[state.step]
+        tools_text = "、".join(step.tools) or "无"
+        lines = [
+            "【系统提供的当前状态，以此为准】",
+            f"步骤：{state.step}（可用工具：{tools_text}）",
+            f"本步骤计数：答对 {state.correct_count}，答错 {state.wrong_count}",
+        ]
+        pending = self._pending_question(state)
+        if pending is None:
+            lines.append("待答题：无")
+        else:
+            lines.append(f"待答题：{pending.id}")
+            lines.append(f"题干：{pending.prompt}")
+            lines.extend(
+                f"{letter}. {text}"
+                for letter, text in zip(tools.CHOICE_LETTERS, pending.options)
+            )
+        return "\n".join(lines)
+
+    def _pending_question(self, state: SessionState) -> Question | None:
+        """按 id 去本课题库找待答题；没有或不在题库里返回 None。"""
+        if state.pending_question is None:
+            return None
+        lesson = self._course.lesson(state.lesson_id)
+        for question in lesson.questions:
+            if question.id == state.pending_question:
+                return question
+        return None
 
     def _tools_for(self, state: SessionState) -> list[dict[str, Any]]:
         """取当前步骤的白名单工具，按配置顺序从 TOOL_SPECS 取条目。"""
@@ -336,10 +373,13 @@ def _validate_course(course: Course) -> None:
                     f"课 {lesson.id} 里的题 id 重复：{question.id}"
                 )
             question_ids.add(question.id)
-            if (
-                not isinstance(question.answer, str)
-                or question.answer.strip().upper() not in _CHOICES
-            ):
+            raw_answer = question.answer
+            answer = (
+                raw_answer.strip().upper()
+                if isinstance(raw_answer, str)
+                else ""
+            )
+            if len(answer) != 1 or answer not in tools.CHOICE_LETTERS:
                 raise ValueError(
                     f"课 {lesson.id} 的题 {question.id} 答案必须是 A–D"
                 )

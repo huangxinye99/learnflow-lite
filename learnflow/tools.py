@@ -23,8 +23,9 @@ from typing import Any
 
 from .models import Lesson, Question, SessionState
 
-_LETTERS = "ABCD"
-_CHOICES = frozenset(_LETTERS)
+# 选项字母的唯一来源：工具回执、状态块与课程答案校验都从这里取。
+CHOICE_LETTERS = "ABCD"
+_CHOICES = frozenset(CHOICE_LETTERS)
 
 
 @dataclass(frozen=True)
@@ -146,7 +147,7 @@ def _json(payload: dict[str, Any]) -> str:
 
 def _labeled_options(options: tuple[str, ...]) -> list[str]:
     """选项文本自带字母前缀，避免模型重排后字母与文本错配（decisions §3.2）。"""
-    return [f"{letter}. {text}" for letter, text in zip(_LETTERS, options)]
+    return [f"{letter}. {text}" for letter, text in zip(CHOICE_LETTERS, options)]
 
 
 def _pick_question(lesson: Lesson, asked: tuple[str, ...]) -> Question | None:

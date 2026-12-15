@@ -452,7 +452,7 @@ def test_final_response_tools_run_but_no_extra_model_call(
 
 
 def test_build_messages_keeps_last_five_rounds_and_current_text(
-    course, modes, db_path, fixed_clock
+    course, modes, db_path, fixed_clock, session_state_factory
 ) -> None:
     engine = _engine(
         course, modes, ScriptedLLM([]), fixed_clock, db_path
@@ -463,7 +463,9 @@ def test_build_messages_keeps_last_five_rounds_and_current_text(
         history.append(Message("student", f"u{index}", at))
         history.append(Message("assistant", f"a{index}", at))
 
-    messages = engine._build_messages(history, "现在")
+    messages = engine._build_messages(
+        session_state_factory(step="explain"), history, "现在"
+    )
 
     assert len(messages) == 12
     assert messages[0]["role"] == "system"

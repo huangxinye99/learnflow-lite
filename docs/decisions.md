@@ -23,7 +23,7 @@
 
 - `learnflow/session_store.py`：`SessionStore` 的 `close` / `create_session` / `get_session` / `commit_turn` / `get_messages` / `get_reply` / `session_lock`，`SessionLock.version`（只读属性）与 `SessionLock.refresh`。
 - `SessionStore(path, *, lease_seconds)`；`commit_turn(..., *, lock)`；锁被抢走抛内部 `LockLost(RuntimeError)`。
-- `learnflow/tools.py`：`ToolResult(content, state)`、`explain` / `ask_question` / `grade_answer` / `execute`。
+- `learnflow/tools.py`：`ToolResult(content, state)`、`CHOICE_LETTERS`（选项字母唯一来源，值 `"ABCD"`）、`explain` / `ask_question` / `grade_answer` / `execute`。
 - `learnflow/engine.py`：`Engine` 的 6 个公共方法、`TurnFailed`、`TurnRecord(reply, state, messages)`。
 - `engine.py` 私有分工点：WP5 不得改名 `_session_lock` / `_lookup_reply` / `_run_llm`；WP4 可自由增删其余私有方法。
 - `modes.py` 读取面：`Mode(name, start, steps)`、`Step(name, tools, next)`、`Rule(condition, value, to)`。
@@ -83,7 +83,9 @@
 | 工具回执 | 只存在于当轮消息，不落库 |
 | 时间戳 | 学生取开始处理、回复取处理完成，均来自注入 clock |
 | 时区 | 时间必须带时区（aware） |
-| 送模型上下文 | system + 最近 10 条历史（5 轮）+ 当前学生句 |
+| 送模型上下文 | system（提示词 + 当前状态：步骤、可用工具、计数、待答题题干与四选项）+ 最近 10 条历史（5 轮）+ 当前学生句 |
+| 状态块刷新 | 每次调模型前按当前 state 重建 system；同回合换步/改计数不滞后 |
+| 状态块不含答案 | 只取 id/prompt/options；未知 pending 视为「无」 |
 | 会话 ID | `uuid.uuid4().hex` |
 | `start_session` 校验顺序 | 先课 `KeyError(lesson_id)`，再方式 `KeyError(mode_name)` |
 | 会话不存在 | 统一 `KeyError(session_id)`，先于幂等查询 |
@@ -165,3 +167,5 @@ handle_message(sid, text, cmid)
 | 2026-12-15 | 重复键不检测：JSON 里重名的步骤、重复的 `when` 条件键、重复的 `to` 都按「后者覆盖前者」折叠，`load_mode` 只看折叠后的结果。只对文件入口可用 `object_pairs_hook` 发现，会与 dict 入口不一致，故不做；手写配置时重复键等于静默改配置 | WP1 |
 | 2026-12-15 | 改名：`SessionLock.fence` → `SessionLock.version`，`session_locks.fence` 列同步改为 `version`；语义不变（单调递增，提交时核对） | WP2 |
 | 2026-12-15 | WP5 评审确认：`_replay` 改名 `_lookup_reply`（查询已有幂等回复，不执行回放）；`_run_turn` 的 `lock` 参数改为必填，生产路径不再有无锁分支 | WP5 |
+| 2026-12-15 | 引擎 system 消息加入当前状态块（步骤、可用工具、计数、待答题题干与选项），每次调模型前刷新；`_build_messages(state, history, text)` 直接生成带状态的 system | lead |
+| 2026-12-15 | 选项字母收敛为 `tools.CHOICE_LETTERS`，engine 状态块与课程答案校验不再自备常量 | lead |
