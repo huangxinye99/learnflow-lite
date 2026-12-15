@@ -38,8 +38,9 @@
 
 ## 3. scope
 
-`engine`、`modes`、`cli`、`tests`、`docs`、`repo`、`deps`。
+`engine`、`modes`、`session_store`、`tools`、`cli`、`tests`、`docs`、`repo`、`deps`。
 
+- 前五项对应 `learnflow/` 下可改的模块文件：`engine.py`、`modes.py`、`session_store.py`、`tools.py`、`cli.py`；`models.py`、`clock.py`、`llm.py` 不可改，不设 scope；`samples/` 归 `repo`。
 - **只写一个**，不写 `(engine,modes)` 这种并列。
 - 必须是本次改动真正触及的模块；横跨多个模块时选改动主体，或直接省略。
 - 不要用功能名代替模块名（`idempotency`、`rollback` 都不是目录）。

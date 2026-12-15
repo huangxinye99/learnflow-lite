@@ -73,7 +73,7 @@ git worktree add .agents\worktrees\<task> -b <task>   # <task> 用 kebab-case，
 格式：`<type>(<scope>): <摘要>`，空行后用 `- ` 列表写正文，末尾可带 footer。
 
 - `type`：`feat`/`fix`/`refactor`/`style`/`perf`/`docs`/`chore`/`build`/`test`/`revert`，拿不准用 `chore`
-- `scope`：可选，只写一个：`engine`、`modes`、`cli`、`tests`、`docs`、`repo`、`deps`
+- `scope`：可选，只写一个，取本次真正触及的模块名（清单见 `docs/commit.md` §3）
 - 摘要：中文、动词开头、≤72 字符、末尾不加句号、不用「已/了」
 - 正文：每条写「做了什么 + 为什么」；跨 ≥2 模块、≥3 文件、≥40 行、含行为变化时**必须写**
 - 反例：`update`、`修改`、`fix bug`、`wip`——检索不到意图
