@@ -281,10 +281,41 @@ def _check_references(start: str, steps: dict[str, Step]) -> None:
                 )
 
 
+def _first_match_rules(step: Step) -> list[Rule]:
+    """只保留可能成为「首条命中」的规则，供图检查建边。
+
+    只比较条件本身，不模拟工具效果（如 grade_answer 需要待答题）：
+    - after_tool：同一工具只留最前面一条；
+    - 计数条件：计数每次 +1、命中即清零，到本步最小阈值时必有一条命中，
+      所以每类只留「阈值最小者中最早的一条」。
+    """
+    min_threshold = {
+        kind: min((r.value for r in step.next if r.condition == kind), default=None)
+        for kind in ("correct_count", "wrong_count")
+    }
+    live: list[Rule] = []
+    seen_tools: set[str] = set()
+    count_kept: set[str] = set()
+    for rule in step.next:
+        if rule.condition == "after_tool":
+            if rule.value in seen_tools:
+                continue
+            # 前面已经检验过了，这里直接转字符串
+            seen_tools.add(str(rule.value))
+        else:
+            if rule.value != min_threshold[rule.condition] or rule.condition in count_kept:
+                continue
+            count_kept.add(rule.condition)
+        live.append(rule)
+    return live
+
+
 def _check_graph(start: str, steps: dict[str, Step]) -> None:
     """两条连通性要求：起点走得到每一步，每一步也走得到某个终点。"""
+    # 只建可能被命中的边：死规则（被前序规则永久遮蔽）不是出路，否则会把陷阱配置当成合法。
     forward: dict[str, list[str]] = {
-        name: [rule.to for rule in step.next] for name, step in steps.items()
+        name: [rule.to for rule in _first_match_rules(step)]
+        for name, step in steps.items()
     }
 
     # 按配置书写顺序列出违规步骤，不排序：用户对着配置文件从上往下就能找到那一步。

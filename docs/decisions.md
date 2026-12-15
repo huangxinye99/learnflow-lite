@@ -169,3 +169,4 @@ handle_message(sid, text, cmid)
 | 2026-12-15 | WP5 评审确认：`_replay` 改名 `_lookup_reply`（查询已有幂等回复，不执行回放）；`_run_turn` 的 `lock` 参数改为必填，生产路径不再有无锁分支 | WP5 |
 | 2026-12-15 | 引擎 system 消息加入当前状态块（步骤、可用工具、计数、待答题题干与选项），每次调模型前刷新；`_build_messages(state, history, text)` 直接生成带状态的 system | lead |
 | 2026-12-15 | 选项字母收敛为 `tools.CHOICE_LETTERS`，engine 状态块与课程答案校验不再自备常量 | lead |
+| 2026-12-15 | 图检查只按「可能首条命中」的规则建边：同 `after_tool` 工具只留最早一条；同类计数条件只留「阈值最小者中最早」一条（计数每次 +1、命中即清零，更大阈值永远等不到）。死规则仍留在 `Step.next`，只是不进图；不模拟工具语义（如 `grade_answer` 依赖待答题、`after_tool: grade_answer` 遮蔽计数），记为已知局限 | lead |

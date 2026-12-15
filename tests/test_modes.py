@@ -17,11 +17,12 @@ import pytest
 from learnflow.modes import Mode, ModeConfigError, Rule, load_mode
 
 
-def _assert_invalid(data, write_mode_file) -> None:
+def _assert_invalid(data, write_mode_file, match: str | None = None) -> None:
     """同一份配置，dict 入参与落盘后的文件入参都必须被拒。"""
-    with pytest.raises(ModeConfigError):
+    kwargs = {"match": match} if match else {}
+    with pytest.raises(ModeConfigError, **kwargs):
         load_mode(data)
-    with pytest.raises(ModeConfigError):
+    with pytest.raises(ModeConfigError, **kwargs):
         load_mode(write_mode_file(data))
 
 
@@ -294,6 +295,113 @@ def test_step_that_cannot_reach_terminal_raises(mode_dict_factory, write_mode_fi
     }
     data["start"] = "explain"
     _assert_invalid(data, write_mode_file)
+
+
+# ------------------------------------------------- 死规则不参与图检查
+
+def _trap_steps() -> dict:
+    """面试 session 里的 trap：两条同条件的 after_tool，后一条永远轮不到。"""
+    return {
+        "s": {
+            "tools": ["explain"],
+            "next": [
+                {"when": {"after_tool": "explain"}, "to": "s"},
+                {"when": {"after_tool": "explain"}, "to": "done"},
+            ],
+        },
+        "done": {"tools": [], "next": []},
+    }
+
+
+def test_shadowed_after_tool_rule_does_not_count_as_exit(
+    mode_dict_factory, write_mode_file
+) -> None:
+    """后一条同条件 after_tool 被前一条永久遮蔽，done 不能当成可达出口。"""
+    data = mode_dict_factory(start="s", steps=_trap_steps())
+    _assert_invalid(data, write_mode_file, match="done")
+
+
+@pytest.mark.parametrize("rules", [
+    pytest.param([
+        {"when": {"correct_count": 2}, "to": "other"},
+        {"when": {"correct_count": 1}, "to": "done"},
+    ], id="higher-threshold-in-front"),
+    pytest.param([
+        {"when": {"correct_count": 1}, "to": "done"},
+        {"when": {"correct_count": 2}, "to": "other"},
+    ], id="higher-threshold-behind"),
+])
+def test_shadowed_higher_threshold_is_dead(
+    rules, mode_dict_factory, write_mode_file
+) -> None:
+    """计数到最小阈值 1 时必有规则命中并清零，阈值 2→other 永远等不到。"""
+    data = mode_dict_factory(
+        start="s",
+        steps={
+            "s": {"tools": ["ask_question", "grade_answer"], "next": rules},
+            "other": {"tools": [], "next": []},
+            "done": {"tools": [], "next": []},
+        },
+    )
+    _assert_invalid(data, write_mode_file, match="other")
+
+
+def test_duplicate_after_tool_rule_to_same_target_is_valid(mode_dict_factory) -> None:
+    """重复的死规则不影响判断；目标仍可达时通过，且规则原样保留。"""
+    data = mode_dict_factory(
+        start="s",
+        steps={
+            "s": {
+                "tools": ["explain"],
+                "next": [
+                    {"when": {"after_tool": "explain"}, "to": "done"},
+                    {"when": {"after_tool": "explain"}, "to": "done"},
+                ],
+            },
+            "done": {"tools": [], "next": []},
+        },
+    )
+    mode = load_mode(data)
+    assert len(mode.steps["s"].next) == 2
+
+
+def test_different_after_tool_tools_are_both_live(mode_dict_factory) -> None:
+    data = mode_dict_factory(
+        start="s",
+        steps={
+            "s": {
+                "tools": ["explain", "ask_question"],
+                "next": [
+                    {"when": {"after_tool": "explain"}, "to": "a"},
+                    {"when": {"after_tool": "ask_question"}, "to": "b"},
+                ],
+            },
+            "a": {"tools": [], "next": []},
+            "b": {"tools": [], "next": []},
+        },
+    )
+    mode = load_mode(data)
+    assert list(mode.steps) == ["s", "a", "b"]
+
+
+def test_cycle_with_live_exit_remains_valid(mode_dict_factory) -> None:
+    """自环 + 一条死出口 + 一条活出口：死边不影响判断，仍合法。"""
+    data = mode_dict_factory(
+        start="s",
+        steps={
+            "s": {
+                "tools": ["explain", "ask_question"],
+                "next": [
+                    {"when": {"after_tool": "explain"}, "to": "s"},
+                    {"when": {"after_tool": "explain"}, "to": "done"},
+                    {"when": {"after_tool": "ask_question"}, "to": "done"},
+                ],
+            },
+            "done": {"tools": [], "next": []},
+        },
+    )
+    mode = load_mode(data)
+    assert list(mode.steps) == ["s", "done"]
 
 
 # ------------------------------------------------------- 文件与类型入口
