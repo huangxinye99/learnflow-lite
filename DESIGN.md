@@ -131,13 +131,15 @@ session(id PK, enrollment_id FK, lesson_id FK, mode_id FK, step, correct_count, 
 turn(id PK, session_id FK, client_msg_id, state_snapshot_json, reply_json, created_at)
   UNIQUE(session_id, client_msg_id)                             -- 幂等键；快照取回合结束状态
 message(id PK, session_id FK, turn_id FK, seq, role, text, at)  -- history()
+session_locks(session_id PK, owner, fence, lease_until)       -- 会话租约锁；fence 即 fencing token（Lite 名为 version）
 answer(id PK, session_id FK, question_id FK, choice, correct, at)  -- 只追加，错题本由它物化
 wrongbook(student_id, course_id FK, question_id FK, wrong_count, last_outcome, last_at)
   PK(student_id, course_id, question_id)  -- 按课程聚合；是否订正＝last_outcome，不再单独存列
 mode(id PK, name, rev, owner_id NULL, config_json, status, created_at)
   -- 同名 rev 递增；删除只归档，老会话仍能加载
-job(id PK, material_id FK, stage, scope_id, status, checkpoint_json, attempts, next_retry_at, created_at)
-  UNIQUE(material_id, stage, scope_id)                          -- quiz 的 scope_id = lesson_id
+job(id PK, material_id FK, stage, scope_id, status, checkpoint_json, attempts, next_retry_at,
+    lease_owner, lease_until, fence, created_at)
+  UNIQUE(material_id, stage, scope_id)  -- quiz 的 scope_id = lesson_id；lease/fence 管 worker 互斥与旧写入拒绝
 ```
 
 四张表带 `status`，取值各有边界：`material.status` 走 §7 的管线状态机；`job.status ∈ pending / running / ok / failed / dead`（死信）；`enrollment.status ∈ active / archived`；`mode.status ∈ active / archived`（`archived` 仍可加载，供老会话回放）。
@@ -166,6 +168,8 @@ uploaded → parsing → outlining → lesson_ready(第 1 课) → generating_re
 
 - **1 分钟可学第一课**：首课只跑解析/结构/拆课 + 首课出题（2–3 次调用），其余后台续跑；300 页整本约 30–60 课，按 300 rpm 只能排队。
 - **部分成功也可续**：每课一行独立 `status`，重试单元就是那一行、从自己的 checkpoint 继续；`material` 的汇总状态由子任务推导（全完成 `ready`、有失败 `degraded`）；材料按 `sha256` 唯一，重复提交返回同一 `material_id`，不出两遍题。
+- **出题结果与 job 完成同事务**：模型调用在事务外；生成题目的全部 `question` 写入与 `UPDATE job SET status='ok', checkpoint_json=..., lease_owner=NULL WHERE id=? AND status='running' AND lease_owner=? AND fence=?` 在同一事务提交。条件更新 rowcount≠1（锁已被接管）或任一步失败就回滚：提交前崩溃，题和状态都不存在，重试会重新调模型但不会留下第二套题；提交后 job 已是 `ok`，不再生成。`question UNIQUE(lesson_id, seq)` 只是防重数据约束，不能替代这条边界。
+- **worker 租约 + fencing token**：领取是单条条件更新（`status='pending'`，或 `status='running'` 且 `lease_until < now()`），同时 `fence = fence + 1`、写入 `lease_owner/lease_until`；只有拿到 fence 的 worker 才能调模型，调用前/中按 `id + lease_owner + fence` 续租，rowcount=0 立即放弃。租约过期被接管后，旧 worker 的提交按 `fence` 条件改不到行而回滚，只保留一个生效结果。口径是**恰好一份生效结果**，不是恰好一次生成：模型无幂等键，崩溃或接管可能重调并得到不同题组，败者结果丢弃；要减少重调可把原始结果先写进 `checkpoint_json`（同样按 fence 条件写），但崩溃窗口仍存在。
 
 ## 8. 验证策略
 
