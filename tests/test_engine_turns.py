@@ -46,7 +46,8 @@ def test_no_tool_response_records_empty_text_and_timestamps(
     sid = engine.start_session("s1", "cells", "course")
     state = engine.state(sid)
 
-    record = engine._run_turn(state, [], "")
+    with engine._session_lock(sid) as lock:
+        record = engine._run_turn(state, [], "", lock)
 
     assert record.reply.text == ""
     assert record.reply.step == "explain"
@@ -80,7 +81,8 @@ def test_explain_transitions_and_next_round_uses_new_tool_whitelist(
     sid = engine.start_session("s1", "cells", "course")
     state = engine.state(sid)
 
-    record = engine._run_turn(state, [], "开始")
+    with engine._session_lock(sid) as lock:
+        record = engine._run_turn(state, [], "开始", lock)
 
     assert record.reply.text == "讲完了"
     assert record.reply.step == "practice"
@@ -156,7 +158,8 @@ def test_calls_in_one_response_are_checked_at_their_processing_step(
     engine = _engine(course, {"steps": mode}, llm, fixed_clock, db_path)
     sid = engine.start_session("s1", "cells", "steps")
 
-    record = engine._run_turn(engine.state(sid), [], "开始")
+    with engine._session_lock(sid) as lock:
+        record = engine._run_turn(engine.state(sid), [], "开始", lock)
 
     assert record.reply.text == "最终"
     assert record.reply.step == "s2"
@@ -219,7 +222,8 @@ def test_rejected_tool_does_not_execute_or_advance(
     sid = engine.start_session("s1", "cells", "reject")
     state = replace(engine.state(sid), correct_count=1)
 
-    record = engine._run_turn(state, [], "开始")
+    with engine._session_lock(sid) as lock:
+        record = engine._run_turn(state, [], "开始", lock)
 
     assert record.reply.step == "s0"
     assert record.reply.done is False
@@ -256,7 +260,8 @@ def test_executed_tool_without_effect_still_advances(
     engine = _engine(course, {"effect": mode}, llm, fixed_clock, db_path)
     sid = engine.start_session("s1", "cells", "effect")
 
-    record = engine._run_turn(engine.state(sid), [], "我选 A")
+    with engine._session_lock(sid) as lock:
+        record = engine._run_turn(engine.state(sid), [], "我选 A", lock)
 
     assert record.reply.executed_tools == ("grade_answer",)
     assert record.reply.step == "s1"
@@ -405,7 +410,8 @@ def test_max_rounds_counts_model_calls_not_tool_calls(
     )
     sid = engine.start_session("s1", "cells", "tools")
 
-    record = engine._run_turn(engine.state(sid), [], "开始")
+    with engine._session_lock(sid) as lock:
+        record = engine._run_turn(engine.state(sid), [], "开始", lock)
 
     assert len(llm.calls) == 2
     assert record.reply.text == "r2"
@@ -437,7 +443,8 @@ def test_final_response_tools_run_but_no_extra_model_call(
     )
     sid = engine.start_session("s1", "cells", "tools")
 
-    record = engine._run_turn(engine.state(sid), [], "开始")
+    with engine._session_lock(sid) as lock:
+        record = engine._run_turn(engine.state(sid), [], "开始", lock)
 
     assert len(llm.calls) == 2
     assert record.reply.text == "r2"

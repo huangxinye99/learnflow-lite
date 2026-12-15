@@ -19,7 +19,7 @@ from .clock import Clock
 from .llm import TOOL_SPECS, LLMClient
 from .models import Course, Lesson, LLMResponse, Message, Reply, SessionState
 from .modes import Mode
-from .session_store import SessionLock, SessionStore
+from .session_store import LockLost, SessionLock, SessionStore
 
 _HISTORY_MESSAGE_LIMIT = 10
 _CHOICES = frozenset("ABCD")
@@ -147,38 +147,52 @@ class Engine:
             TurnFailed: 模型调用失败，或会话锁在续租、提交校验时丢失。
         """
         self._session_store.get_session(session_id)
-        with self._session_lock(session_id) as lock:
-            replayed = self._replay(session_id, client_msg_id)
-            if replayed is not None:
-                return replayed
-            state = self._session_store.get_session(session_id)
-            history = self._session_store.get_messages(session_id)
-            record = self._run_turn(state, history, text)
-            self._session_store.commit_turn(
-                record.state,
-                record.messages,
-                client_msg_id,
-                record.reply,
-                lock=lock,
-            )
-            return record.reply
+        try:
+            with self._session_lock(session_id) as lock:
+                replayed = self._lookup_reply(session_id, client_msg_id)
+                if replayed is not None:
+                    return replayed
+                state = self._session_store.get_session(session_id)
+                history = self._session_store.get_messages(session_id)
+                record = self._run_turn(state, history, text, lock)
+                self._session_store.commit_turn(
+                    record.state,
+                    record.messages,
+                    client_msg_id,
+                    record.reply,
+                    lock=lock,
+                )
+                return record.reply
+        except LockLost as exc:
+            # README「可靠性」第 2 条：锁在续租或提交校验时丢失，整轮不落库，ID 不占用。
+            raise TurnFailed("会话锁已丢失，本回合不保存") from exc
 
     def _session_lock(self, session_id: str) -> AbstractContextManager[SessionLock]:
-        """打开会话级租约锁，并在每次调模型前续租（WP5）。"""
-        raise NotImplementedError
+        """打开会话级租约锁；进入 with 时抢锁，退出时按 owner+version 释放。"""
+        return self._session_store.session_lock(session_id)
 
-    def _replay(self, session_id: str, client_msg_id: str | None) -> Reply | None:
-        """# README「可靠性」第 1 条：同 ID 重复发送直接返回首次 Reply（WP5）。"""
-        raise NotImplementedError
+    def _lookup_reply(self, session_id: str,
+                      client_msg_id: str | None) -> Reply | None:
+        # README「可靠性」第 1 条：同 ID 重复发送直接返回首次 Reply。
+        if client_msg_id is None:
+            return None
+        return self._session_store.get_reply(session_id, client_msg_id)
 
     def _run_llm(self, messages: list[dict[str, Any]],
                  tools: list[dict[str, Any]]) -> LLMResponse:
-        """调一次模型；任何异常都转成 TurnFailed，保证整轮不落库（WP5）。"""
-        raise NotImplementedError
+        """调一次模型；任何异常都转成 TurnFailed，保证整轮不落库。"""
+        try:
+            return self._llm.complete(messages, tools)
+        except Exception as exc:
+            # README「可靠性」第 2 条：模型失败时这句话的所有效果都不保存。
+            raise TurnFailed("模型调用失败，本回合不保存") from exc
 
     def _run_turn(self, state: SessionState, history: list[Message],
-                  text: str) -> TurnRecord:
-        """在内存里跑完一个回合，返回待提交的 TurnRecord；不碰存储。"""
+                  text: str, lock: SessionLock) -> TurnRecord:
+        """在内存里跑完一个回合，返回待提交的 TurnRecord；不碰存储。
+
+        每次调模型前先续租；续租失败抛 LockLost，由调用方转成 TurnFailed。
+        """
         started_at = self._clock.now()
         lesson = self._course.lesson(state.lesson_id)
         mode = self._modes[state.mode]
@@ -188,6 +202,7 @@ class Engine:
         reply_text = ""
 
         for _ in range(self._max_tool_rounds):
+            lock.refresh()
             response = self._run_llm(messages, self._tools_for(state))
             reply_text = response.text
             # 模型不再调用工具

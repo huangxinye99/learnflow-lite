@@ -36,7 +36,7 @@ def test_engine_public_api_is_frozen() -> None:
 
 
 def test_engine_private_split_points_exist() -> None:
-    for name in ("_session_lock", "_replay", "_run_llm", "_run_turn",
+    for name in ("_session_lock", "_lookup_reply", "_run_llm", "_run_turn",
                  "_build_messages", "_tools_for", "_execute_tool", "_advance"):
         assert callable(getattr(engine_mod.Engine, name)), name
 

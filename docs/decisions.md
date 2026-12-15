@@ -25,7 +25,7 @@
 - `SessionStore(path, *, lease_seconds)`；`commit_turn(..., *, lock)`；锁被抢走抛内部 `LockLost(RuntimeError)`。
 - `learnflow/tools.py`：`ToolResult(content, state)`、`explain` / `ask_question` / `grade_answer` / `execute`。
 - `learnflow/engine.py`：`Engine` 的 6 个公共方法、`TurnFailed`、`TurnRecord(reply, state, messages)`。
-- `engine.py` 私有分工点：WP5 不得改名 `_session_lock` / `_replay` / `_run_llm`；WP4 可自由增删其余私有方法。
+- `engine.py` 私有分工点：WP5 不得改名 `_session_lock` / `_lookup_reply` / `_run_llm`；WP4 可自由增删其余私有方法。
 - `modes.py` 读取面：`Mode(name, start, steps)`、`Step(name, tools, next)`、`Rule(condition, value, to)`。
 
 ## 3. 行为口径
@@ -164,3 +164,4 @@ handle_message(sid, text, cmid)
 | 2026-12-15 | 工具回执：选项带 A–D 前缀、`ignored` 加 `reason`（含课程答案非法）；system prompt 须钉选项顺序（WP0 定，WP3 落） | WP3 |
 | 2026-12-15 | 重复键不检测：JSON 里重名的步骤、重复的 `when` 条件键、重复的 `to` 都按「后者覆盖前者」折叠，`load_mode` 只看折叠后的结果。只对文件入口可用 `object_pairs_hook` 发现，会与 dict 入口不一致，故不做；手写配置时重复键等于静默改配置 | WP1 |
 | 2026-12-15 | 改名：`SessionLock.fence` → `SessionLock.version`，`session_locks.fence` 列同步改为 `version`；语义不变（单调递增，提交时核对） | WP2 |
+| 2026-12-15 | WP5 评审确认：`_replay` 改名 `_lookup_reply`（查询已有幂等回复，不执行回放）；`_run_turn` 的 `lock` 参数改为必填，生产路径不再有无锁分支 | WP5 |
